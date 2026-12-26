@@ -49,6 +49,9 @@ if(HF_DATA)
     add_executable(tesno_est tesno_est.c)
     target_link_libraries(tesno_est m codec2)
 
+    add_executable(hf500a hf500a.c)
+    target_link_libraries(hf500a m codec2)
+
     # Build CML as part of unit test setup
     find_program(OCTAVE_CMD octave-cli REQUIRED)
     message("Octave command: ${OCTAVE_CMD}")

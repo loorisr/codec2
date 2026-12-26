@@ -105,6 +105,34 @@ Results for 150 files of speech that wasn't used in training (English, French an
 
 700C has no way to signal a lost frame.  Both were tested without Forward Error Correction (FEC).
 
+### 500A over HF Radio Channels
+
+These results are for the same 150 files sent through an OFDM modem, LDPC FEC, and the `ch` HF channel simulator.  Both modes use the 700D waveform and LDPC code, so have the same transmit power, bandwidth and 160ms packets.  500A has fewer bits to send, so gets more FEC.  SNR is in a 3000 Hz noise bandwidth.
+
+| Channel | SNR | 700C packets with errors | 500A packets with errors | 700C PESQ / ESTOI | 500A PESQ / ESTOI |
+| --- | --- | --- | --- | --- | --- |
+| AWGN | -4 dB | 90% | 40% | 1.13 / 0.14 | 1.72 / 0.49 |
+| AWGN | -2 dB | 18% | 2% | 1.61 / 0.46 | 2.03 / 0.55 |
+| AWGN | 0 dB | 0% | 0% | 1.88 / 0.52 | 2.05 / 0.56 |
+| MPG (0.07 Hz, 0.5 ms) | 2 dB | 26% | 18% | 1.55 / 0.40 | 1.87 / 0.49 |
+| MPG (0.07 Hz, 0.5 ms) | 6 dB | 8% | 5% | 1.78 / 0.49 | 2.00 / 0.54 |
+| MPP (0.7 Hz, 2 ms) | 0 dB | 50% | 32% | 1.26 / 0.30 | 1.69 / 0.48 |
+| MPP (0.7 Hz, 2 ms) | 2 dB | 30% | 19% | 1.41 / 0.39 | 1.82 / 0.51 |
+| MPP (0.7 Hz, 2 ms) | 4 dB | 18% | 10% | 1.57 / 0.44 | 1.90 / 0.53 |
+| MPP (0.7 Hz, 2 ms) | 8 dB | 6% | 4% | 1.76 / 0.49 | 2.00 / 0.55 |
+| MPP (0.7 Hz, 2 ms) | 12 dB | 4% | 2% | 1.82 / 0.51 | 2.03 / 0.55 |
+| MPD (1.4 Hz, 4 ms) | 4 dB | 75% | 62% | 1.14 / 0.15 | 1.41 / 0.36 |
+| MPD (1.4 Hz, 4 ms) | 8 dB | 65% | 53% | 1.16 / 0.19 | 1.50 / 0.41 |
+
+On the MPP channel, 500A at 2 dB SNR scores the same as 700C at 12 dB.  Neither works well on the MPD channel, as the 700D waveform isn't designed for a 4 ms delay spread.  This is a simulation, it hasn't been tested over the air, and the way the bits are sent isn't a standard.
+
+The test program is [unittest/hf500a.c](unittest/hf500a.c), built with `-DUNITTEST=1 -DHF_DATA=ON`.  For example, from `build_linux`:
+```
+./src/c2enc 500A ../raw/ve9qrp_10s.raw - --bitperchar | ./unittest/hf500a tx 500A | \
+./src/ch - - --No -18 --mpp --fading_dir unittest | \
+./unittest/hf500a rx 500A | ./src/c2dec 500A - ve9qrp_hf.raw --softdec
+```
+
 The network is trained with the scripts in [train_500a](train_500a/README.md).
 
 ## Documentation
@@ -207,6 +235,7 @@ Developers of 3rd party implementations may find these tests useful. They are no
 | test_analysis | [unittest/tanalysis.c](unittest/tanalysis.c) | A contrived harmonic signal (known pitch, amplitudes and phases, several pitches) through the analysis window, DFT, pitch refinement and amplitude/phase estimation; a contrived flat spectrum to check the harmonic bands tile the spectrum | Analysis window off centre or not normalised, phase sign, pitch refinement step and search range, harmonic bin rounding, amplitude band edges, amplitude scaling, reduced precision (8 bits) windowed input |
 | test_quantisers | [unittest/tquant.c](unittest/tquant.c) | Decode/encode round trips of every quantiser: scalar (Wo, energy, LSPs), differential LSPs (closed loop predictor, inputs off the quantiser grid), joint Wo/energy VQ (predictor state), multi stage LSP and 700C VQs (recovery of exact codevector combinations, decoders), bit packing (bit order, Gray code). `tquant 3200` runs just the checks for one mode | Index rounding, step size, log/linear mix ups, energy scaling, open loop predictor, decoder accumulation, predictor state and coefficients, VQ decoder stride and index order, reduced m-best search, Gray decoding, bit order |
 | test_codec2_500a | [unittest/t500a.c](unittest/t500a.c) | 500A: scalar quantiser and Gray code, encoder bits and decoded parameters against reference vectors from the PyTorch model, hard and soft decisions, bit errors and lost frames | Layer order, GRU gates and state, feature scaling, 8 bit weights, use of the next frame, bit order and polarity |
+| test_codec2_500a_hf | [unittest/test_500a_hf.sh](unittest/test_500a_hf.sh) | 500A over simulated AWGN and fading HF channels with an OFDM modem and LDPC FEC: bit error rate, number of packets.  Needs `-DHF_DATA=ON` | Bit order and polarity between the codec, modem and FEC, loss of time alignment when the modem loses sync |
 
 To run them:
 ```
