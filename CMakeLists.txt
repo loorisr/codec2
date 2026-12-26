@@ -324,6 +324,11 @@ if(UNITTEST)
      add_test(NAME test_synthesis
              COMMAND sh -c "${CMAKE_CURRENT_BINARY_DIR}/unittest/tsynth")
 
+     # 500A: scalar quantiser, C port of the network against reference vectors,
+     # soft decisions, bit errors and lost frames
+     add_test(NAME test_codec2_500a
+             COMMAND sh -c "${CMAKE_CURRENT_BINARY_DIR}/unittest/t500a ${CMAKE_CURRENT_SOURCE_DIR}/raw/ve9qrp_10s.raw ${CMAKE_CURRENT_SOURCE_DIR}/unittest/t500a_ref.txt")
+
      # each Codec 2 mode: c2enc and c2dec succeed, output length and energy match the input
      add_test(NAME test_codec2_modes
              COMMAND sh -c "cd ${CMAKE_CURRENT_SOURCE_DIR}/unittest;

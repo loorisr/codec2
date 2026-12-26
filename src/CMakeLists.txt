@@ -138,6 +138,8 @@ set(CODEC2_SRCS
     lsp.c
     mbest.c
     newamp1.c
+    codec500a.c
+    codec500a_data.c
     phase.c
     quantise.c
     pack.c

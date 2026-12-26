@@ -31,6 +31,7 @@
 #include <stdbool.h>
 
 #include "codec2_fft.h"
+#include "codec500a.h"
 #include "newamp1.h"
 
 struct CODEC2 {
@@ -85,6 +86,8 @@ struct CODEC2 {
   bool post_filter_en;
   float eq[NEWAMP1_K]; /* optional equaliser */
   bool eq_en;
+
+  C500A_STATE c500a; /* 500A quantiser memories */
 
   /* used to dump features for deep learning experiments */
   FILE *fmlfeat, *fmlmodel;

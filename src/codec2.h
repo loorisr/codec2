@@ -42,6 +42,7 @@ extern "C" {
 #define CODEC2_MODE_1300 4
 #define CODEC2_MODE_1200 5
 #define CODEC2_MODE_700C 8
+#define CODEC2_MODE_500A 12
 
 #ifndef CODEC2_MODE_EN_DEFAULT
 #define CODEC2_MODE_EN_DEFAULT 1
@@ -76,6 +77,9 @@ extern "C" {
 #if !defined(CODEC2_MODE_700C_EN)
 #define CODEC2_MODE_700C_EN CODEC2_MODE_EN_DEFAULT
 #endif
+#if !defined(CODEC2_MODE_500A_EN)
+#define CODEC2_MODE_500A_EN CODEC2_MODE_EN_DEFAULT
+#endif
 
 #define CODEC2_MODE_ACTIVE(mode_name, var) \
   ((mode_name##_EN) == 0 ? 0 : (var) == mode_name)
@@ -88,6 +92,8 @@ void codec2_encode(struct CODEC2 *codec2_state, unsigned char bytes[],
                    short speech_in[]);
 void codec2_decode(struct CODEC2 *codec2_state, short speech_out[],
                    const unsigned char bytes[]);
+/* ber_est is the estimated bit error rate of this frame.  500A uses it to
+   weight the received bits, with 0.5 meaning the frame was lost. */
 void codec2_decode_ber(struct CODEC2 *codec2_state, short speech_out[],
                        const unsigned char *bytes, float ber_est);
 int codec2_samples_per_frame(struct CODEC2 *codec2_state);
@@ -102,6 +108,11 @@ void codec2_set_lpc_post_filter(struct CODEC2 *codec2_state, int enable,
 int codec2_get_spare_bit_index(struct CODEC2 *codec2_state);
 int codec2_rebuild_spare_bit(struct CODEC2 *codec2_state, char unpacked_bits[]);
 void codec2_set_natural_or_gray(struct CODEC2 *codec2_state, int gray);
+
+/* Soft decisions, used by the 500A decoder in place of the packed bits.  One
+   float per bit: the sign is the bit (positive is 0, as written by c2enc
+   --softdec), the magnitude 0 (bit lost) to 1 (certain).  Given a log
+   likelihood ratio, use tanh(LLR/2). */
 void codec2_set_softdec(struct CODEC2 *c2, float *softdec);
 float codec2_get_energy(struct CODEC2 *codec2_state, const unsigned char *bits);
 

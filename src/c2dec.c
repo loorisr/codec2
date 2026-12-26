@@ -139,10 +139,12 @@ int main(int argc, char *argv[]) {
       mode = CODEC2_MODE_1200;
     else if (strcmp(argv[1], "700C") == 0)
       mode = CODEC2_MODE_700C;
+    else if (strcmp(argv[1], "500A") == 0)
+      mode = CODEC2_MODE_500A;
     else {
       fprintf(stderr,
               "Error in mode: %s.  Must be 3200, 2400, 1600, 1400, 1300, 1200, "
-              "700C\n",
+              "700C, 500A\n",
               argv[1]);
       exit(1);
     }
@@ -187,7 +189,7 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(long_options[option_index].name, "endbit") == 0) {
           nend_bit = atoi(optarg);
         } else if (strcmp(long_options[option_index].name, "berfile") == 0) {
-          if ((fber = fopen(optarg, "wt")) == NULL) {
+          if ((fber = fopen(optarg, "rb")) == NULL) {
             fprintf(stderr, "Error opening BER file: %s %s.\n", optarg,
                     strerror(errno));
             exit(1);
@@ -392,7 +394,7 @@ void print_help(const struct option *long_options, int num_opts, char *argv[]) {
   char *option_parameters;
   fprintf(stderr,
           "\nc2dec - Codec 2 decoder and bit error simulation program\n"
-          "usage: %s 3200|2400|1600|1400|1300|1200|700C InputFile "
+          "usage: %s 3200|2400|1600|1400|1300|1200|700C|500A InputFile "
           "OutputRawFile [OPTIONS]\n\n"
           "Options:\n",
           argv[0]);

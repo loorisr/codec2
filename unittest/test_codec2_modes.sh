@@ -2,7 +2,7 @@
 #
 # Encode and decode a speech file with each Codec 2 mode.  Checks c2enc and
 # c2dec succeed, the decoded file has the same number of samples as the
-# input, and the decoded speech has about the same energy as the input.
+# input (in whole frames), and the decoded speech has about the same energy as the input.
 #
 # For manual run outside of ctest:
 #   cd codec2/unittest
@@ -14,7 +14,7 @@ bits=$(mktemp)
 output=$(mktemp)
 trap 'rm -f $bits $output' EXIT
 
-for mode in 3200 2400 1600 1400 1300 1200 700C; do
+for mode in 3200 2400 1600 1400 1300 1200 700C 500A; do
   c2enc $mode $input $bits
   c2dec $mode $bits $output
   python3 -c "
@@ -25,7 +25,8 @@ def load(fn):
     return a
 x = load('$input')
 y = load('$output')
-if len(y) != len(x):
+frame = 640 if '$mode' == '500A' else 320
+if len(y) != len(x)//frame*frame:
     print('$mode FAIL: %d samples out, %d in' % (len(y), len(x))); sys.exit(1)
 ratio_dB = 10*math.log10(sum(v*v for v in y)/sum(v*v for v in x))
 ok = abs(ratio_dB) < 6

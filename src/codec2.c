@@ -82,6 +82,9 @@ void codec2_decode_1200(struct CODEC2 *c2, short speech[],
 void codec2_encode_700c(struct CODEC2 *c2, unsigned char *bits, short speech[]);
 void codec2_decode_700c(struct CODEC2 *c2, short speech[],
                         const unsigned char *bits);
+void codec2_encode_500a(struct CODEC2 *c2, unsigned char *bits, short speech[]);
+void codec2_decode_500a(struct CODEC2 *c2, short speech[],
+                        const unsigned char *bits, float ber_est);
 static void ear_protection(float in_out[], int n);
 
 /*---------------------------------------------------------------------------*\
@@ -118,7 +121,8 @@ struct CODEC2 *codec2_create(int mode) {
                 CODEC2_MODE_ACTIVE(CODEC2_MODE_1400, mode) ||
                 CODEC2_MODE_ACTIVE(CODEC2_MODE_1300, mode) ||
                 CODEC2_MODE_ACTIVE(CODEC2_MODE_1200, mode) ||
-                CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, mode))) {
+                CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, mode) ||
+                CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, mode))) {
     return NULL;
   }
 
@@ -207,7 +211,8 @@ struct CODEC2 *codec2_create(int mode) {
 
   /* newamp1 initialisation */
 
-  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)) {
+  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode) ||
+      CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)) {
     mel_sample_freqs_kHz(c2->rate_K_sample_freqs_kHz, NEWAMP1_K, ftomel(200.0),
                          ftomel(3700.0));
     int k;
@@ -221,6 +226,7 @@ struct CODEC2 *codec2_create(int mode) {
     c2->phase_fft_fwd_cfg = codec2_fft_alloc(NEWAMP1_PHASE_NFFT, 0, NULL, NULL);
     c2->phase_fft_inv_cfg = codec2_fft_alloc(NEWAMP1_PHASE_NFFT, 1, NULL, NULL);
   }
+  c500a_init(&c2->c500a);
 
   c2->fmlfeat = NULL;
   c2->fmlmodel = NULL;
@@ -267,6 +273,11 @@ struct CODEC2 *codec2_create(int mode) {
     c2->decode = codec2_decode_700c;
   }
 
+  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)) {
+    c2->encode = codec2_encode_500a;
+    c2->decode_ber = codec2_decode_500a;
+  }
+
   return c2;
 }
 
@@ -287,7 +298,8 @@ void codec2_destroy(struct CODEC2 *c2) {
   codec2_fft_free(c2->fft_fwd_cfg);
   codec2_fftr_free(c2->fftr_fwd_cfg);
   codec2_fftr_free(c2->fftr_inv_cfg);
-  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)) {
+  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode) ||
+      CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)) {
     codec2_fft_free(c2->phase_fft_fwd_cfg);
     codec2_fft_free(c2->phase_fft_inv_cfg);
   }
@@ -316,6 +328,7 @@ int codec2_bits_per_frame(struct CODEC2 *c2) {
   if (CODEC2_MODE_ACTIVE(CODEC2_MODE_1300, c2->mode)) return 52;
   if (CODEC2_MODE_ACTIVE(CODEC2_MODE_1200, c2->mode)) return 48;
   if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)) return 28;
+  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)) return C500A_BITS;
 
   return 0; /* shouldn't get here */
 }
@@ -358,6 +371,7 @@ int codec2_samples_per_frame(struct CODEC2 *c2) {
   if (CODEC2_MODE_ACTIVE(CODEC2_MODE_1300, c2->mode)) return 320;
   if (CODEC2_MODE_ACTIVE(CODEC2_MODE_1200, c2->mode)) return 320;
   if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)) return 320;
+  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)) return 640;
   return 0; /* shouldn't get here */
 }
 
@@ -1581,6 +1595,155 @@ float codec2_energy_700c(struct CODEC2 *c2, const unsigned char *bits) {
 
 /*---------------------------------------------------------------------------*\
 
+  FUNCTION....: codec2_encode_500a
+  DATE CREATED: December 2026
+
+  Encodes 640 speech samples (80ms of speech) into 40 bits, using the 700C
+  speech model with a neural network quantiser, see codec500a.c.
+
+  The bit allocation is:
+
+    Parameter                                   Bits
+    ------------------------------------------------
+    log pitch, Gray coded                          7
+    learned scalars, Gray coded, see
+    z_bits[] in codec500a_data.c                  33
+    TOTAL                                         40
+
+\*---------------------------------------------------------------------------*/
+
+void codec2_encode_500a(struct CODEC2 *c2, unsigned char *bits,
+                        short speech[]) {
+  C500A_FRAME frames[C500A_NF];
+  int tx_bits[C500A_BITS];
+  unsigned int nbit = 0;
+
+  assert(c2 != NULL);
+
+  for (int i = 0; i < C500A_NF; i++) {
+    MODEL model;
+    analyse_one_frame(c2, &model, &speech[i * c2->n_samp]);
+    resample_const_rate_f(&c2->c2const, &model, frames[i].rate_K_vec,
+                          c2->rate_K_sample_freqs_kHz, NEWAMP1_K);
+    frames[i].Wo = model.Wo;
+    frames[i].voiced = model.voiced;
+  }
+
+  c500a_encode(&c2->c2const, &c2->c500a, tx_bits, frames);
+
+  memset(bits, 0, codec2_bytes_per_frame(c2));
+  for (int i = 0; i < C500A_BITS; i++) pack(bits, &nbit, tx_bits[i], 1);
+
+  assert(nbit == (unsigned)codec2_bits_per_frame(c2));
+}
+
+/* Unpack to real valued bits, see codec500a.c. */
+
+static void unpack_500a(float rx[], const unsigned char *bits, float ber_est) {
+  unsigned int nbit = 0;
+
+  /* expected value of a +/-1 bit that is wrong with probability ber_est */
+
+  float mag = 1.0 - 2.0 * ber_est;
+  if (mag < 0.0) mag = 0.0;
+  if (mag > 1.0) mag = 1.0;
+
+  for (int i = 0; i < C500A_BITS; i++)
+    rx[i] = unpack(bits, &nbit, 1) ? mag : -mag;
+}
+
+/*---------------------------------------------------------------------------*\
+
+  FUNCTION....: codec2_decode_500a
+  DATE CREATED: December 2026
+
+  Decodes frames of 40 bits into 640 samples (80ms) of speech.  The speech is
+  that of the previous frame, so the first frame decoded is silence.
+
+\*---------------------------------------------------------------------------*/
+
+void codec2_decode_500a(struct CODEC2 *c2, short speech[],
+                        const unsigned char *bits, float ber_est) {
+  C500A_FRAME frames[C500A_NF];
+  float rx[C500A_BITS];
+
+  assert(c2 != NULL);
+
+  if (c2->softdec != NULL) {
+    /* soft decisions are positive for a 0 bit */
+    for (int i = 0; i < C500A_BITS; i++)
+      rx[i] = -fmaxf(-1.0, fminf(1.0, c2->softdec[i]));
+  } else
+    unpack_500a(rx, bits, ber_est);
+
+  if (!c500a_decode(&c2->c2const, &c2->c500a, frames, rx)) {
+    memset(speech, 0, sizeof(short) * codec2_samples_per_frame(c2));
+    return;
+  }
+
+  for (int i = 0; i < C500A_NF; i++) {
+    MODEL model;
+    COMP H[MAX_AMP + 1];
+    float *vec = frames[i].rate_K_vec, mean = 0.0;
+    int k;
+
+    model.Wo = frames[i].Wo;
+    model.L = floorf(M_PI / model.Wo);
+    model.voiced = frames[i].voiced;
+
+    /* the post filter expects the mean to be removed */
+
+    for (k = 0; k < NEWAMP1_K; k++) mean += vec[k] / NEWAMP1_K;
+    for (k = 0; k < NEWAMP1_K; k++) vec[k] -= mean;
+    if (c2->post_filter_en)
+      post_filter_newamp1(vec, c2->rate_K_sample_freqs_kHz, NEWAMP1_K, 1.5);
+    for (k = 0; k < NEWAMP1_K; k++) vec[k] += mean;
+
+    resample_rate_L(&c2->c2const, &model, vec, c2->rate_K_sample_freqs_kHz,
+                    NEWAMP1_K);
+    determine_phase(&c2->c2const, H, &model, NEWAMP1_PHASE_NFFT,
+                    c2->phase_fft_fwd_cfg, c2->phase_fft_inv_cfg);
+
+    /* same audio gain as 700C */
+    synthesise_one_frame(c2, &speech[c2->n_samp * i], &model, H, 1.5);
+  }
+}
+
+/*---------------------------------------------------------------------------*\
+
+  FUNCTION....: codec2_energy_500a
+  DATE CREATED: December 2026
+
+  Decodes energy value from encoded bits, on the same scale as 700C.  The
+  energy isn't sent as a separate field, so we run the decoder on this frame
+  alone.  Doesn't affect the state of the speech decoder.
+
+\*---------------------------------------------------------------------------*/
+
+float codec2_energy_500a(struct CODEC2 *c2, const unsigned char *bits) {
+  C500A_STATE st;
+  C500A_FRAME frames[C500A_NF];
+  float rx[C500A_BITS], energy = 0.0;
+
+  c500a_init(&st);
+  unpack_500a(rx, bits, 0.0);
+  c500a_decode(&c2->c2const, &st, frames, rx);
+  for (int i = 0; i < C500A_BITS; i++) rx[i] = 0.0;
+  c500a_decode(&c2->c2const, &st, frames, rx);
+
+  for (int i = 0; i < C500A_NF; i++) {
+    float mean = -10.0;
+    for (int k = 0; k < NEWAMP1_K; k++)
+      mean += frames[i].rate_K_vec[k] / NEWAMP1_K;
+    if (!frames[i].voiced) mean -= 10.0;
+    energy += POW10F(mean / 10.0) / C500A_NF;
+  }
+
+  return energy;
+}
+
+/*---------------------------------------------------------------------------*\
+
   FUNCTION....: codec2_get_energy()
   AUTHOR......: Jeroen Vreeken
   DATE CREATED: 08/03/2016
@@ -1597,7 +1760,8 @@ float codec2_get_energy(struct CODEC2 *c2, const unsigned char *bits) {
          (CODEC2_MODE_ACTIVE(CODEC2_MODE_1400, c2->mode)) ||
          (CODEC2_MODE_ACTIVE(CODEC2_MODE_1300, c2->mode)) ||
          (CODEC2_MODE_ACTIVE(CODEC2_MODE_1200, c2->mode)) ||
-         (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)));
+         (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)) ||
+         (CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)));
   MODEL model;
   float xq_dec[2] = {};
   int e_index, WoE_index;
@@ -1637,6 +1801,9 @@ float codec2_get_energy(struct CODEC2 *c2, const unsigned char *bits) {
   if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)) {
     e = codec2_energy_700c(c2, bits);
   }
+  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)) {
+    e = codec2_energy_500a(c2, bits);
+  }
 
   return e;
 }
@@ -1655,7 +1822,8 @@ void synthesise_one_frame(struct CODEC2 *c2, short speech[], MODEL *model,
                           COMP Aw[], float gain) {
   int i;
 
-  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode)) {
+  if (CODEC2_MODE_ACTIVE(CODEC2_MODE_700C, c2->mode) ||
+      CODEC2_MODE_ACTIVE(CODEC2_MODE_500A, c2->mode)) {
     /* newamp1, we've already worked out rate L phase */
     COMP *H = Aw;
     phase_synth_zero_order(c2->n_samp, model, &c2->ex_phase, H);

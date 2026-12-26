@@ -78,6 +78,23 @@ The Codec 2 reference implementation in this repository is licensed under the LG
    br=1300; arecord -f S16_LE -c 1 -r 8000 | ./src/c2enc $br - - | ./src/c2dec $br - - | aplay -f S16_LE -
    ```
    
+## 500A Mode
+
+500A codes speech at 500 bits/s, for use over radio channels.  It uses the same speech model as 700C, but a small neural network codes the spectrum, energy, pitch and voicing of 80ms of speech together in 40 bits.
+```
+./src/c2enc 500A ../raw/ve9qrp_10s.raw ve9qrp.bit
+./src/c2dec 500A ve9qrp.bit ve9qrp_500.raw
+```
+
++ Frames are 640 samples (80ms) and 40 bits (5 bytes).  The decoder outputs the speech of the previous frame, so there is 80ms more delay on top of the longer frame.
++ Bit errors: all fields are Gray coded.  If the demodulator has soft decisions, pass them to the decoder with `codec2_set_softdec()`.
++ Lost frames: call `codec2_decode_ber()` with a `ber_est` of 0.5, and the decoder will interpolate from the frames either side.  Don't skip the call.
++ It needs about 600 kbytes for the network weights, so is best suited to PCs and phones.  To leave it out, compile with `-DCODEC2_MODE_500A_EN=0`.
+
+**Work in progress:** the network weights are provisional, from a short training run.  They will be replaced, which changes the meaning of the bits, so do not store or transmit 500A speech yet.
+
+The network is trained with the scripts in [train_500a](train_500a/README.md).
+
 ## Documentation
 
 An algorithm description can be found in `doc/codec2.pdf`. The algorithm description is licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0); the source code is licensed under the LGPL 2.1.
@@ -177,11 +194,12 @@ Developers of 3rd party implementations may find these tests useful. They are no
 | test_synthesis | [unittest/tsynth.c](unittest/tsynth.c) | Contrived models through the sinusoidal synthesiser over many frames: SNR against ideal sinusoids (overall and worst frame), gain and phase of each harmonic | Overlap-add off-by-one, synthesis window ramps, IFFT scaling, phase sign, time reference, harmonic to FFT bin rounding, reduced precision IFFT |
 | test_analysis | [unittest/tanalysis.c](unittest/tanalysis.c) | A contrived harmonic signal (known pitch, amplitudes and phases, several pitches) through the analysis window, DFT, pitch refinement and amplitude/phase estimation; a contrived flat spectrum to check the harmonic bands tile the spectrum | Analysis window off centre or not normalised, phase sign, pitch refinement step and search range, harmonic bin rounding, amplitude band edges, amplitude scaling, reduced precision (8 bits) windowed input |
 | test_quantisers | [unittest/tquant.c](unittest/tquant.c) | Decode/encode round trips of every quantiser: scalar (Wo, energy, LSPs), differential LSPs (closed loop predictor, inputs off the quantiser grid), joint Wo/energy VQ (predictor state), multi stage LSP and 700C VQs (recovery of exact codevector combinations, decoders), bit packing (bit order, Gray code). `tquant 3200` runs just the checks for one mode | Index rounding, step size, log/linear mix ups, energy scaling, open loop predictor, decoder accumulation, predictor state and coefficients, VQ decoder stride and index order, reduced m-best search, Gray decoding, bit order |
+| test_codec2_500a | [unittest/t500a.c](unittest/t500a.c) | 500A: scalar quantiser and Gray code, encoder bits and decoded parameters against reference vectors from the PyTorch model, hard and soft decisions, bit errors and lost frames | Layer order, GRU gates and state, feature scaling, 8 bit weights, use of the next frame, bit order and polarity |
 
 To run them:
 ```
 cd build_linux
-ctest -R "test_lsp_round_trip|test_synthesis|test_analysis|test_quantisers" -V
+ctest -R "test_lsp_round_trip|test_synthesis|test_analysis|test_quantisers|test_codec2_500a" -V
 ```
 `tsynth` can also write its output and error signals as audio files, as problems at the frame rate are easy to hear (see the comments in [unittest/tsynth.c](unittest/tsynth.c)).
 
@@ -193,6 +211,7 @@ doc         - documentation
 octave      - Octave scripts used to support ctests
 src         - C source code for Codec 2, OFDM modem, FreeDV raw data API
 raw         - speech files in raw format (16 bits signed linear 8 kHz)
+train_500a  - Python scripts used to train the 500A mode
 unittest    - Code to perform and support testing. Part of Debug build.
 wav         - speech files in wave file format
 ```
