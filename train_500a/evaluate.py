@@ -6,6 +6,7 @@ bindir has c2enc and c2dec.  Each mode is run end to end with these tools.
 Prints narrow band PESQ and ESTOI (higher is better).  Neither is a listening
 test: use them to compare similar codecs, and then listen."""
 import glob, os, subprocess, sys, tempfile, warnings
+os.environ.setdefault('OMP_NUM_THREADS', '1')  # one process per core is faster
 from multiprocessing import Pool
 import numpy as np
 from pesq import pesq

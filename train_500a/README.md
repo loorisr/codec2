@@ -13,6 +13,9 @@ These scripts wrote `src/codec500a_data.c`. They aren't needed to build or use C
 | `export.py` | Writes a trained network as `codec500a_data.c`, with 8 bit weights (16 bit for the output layers) |
 | `ref.py` | Writes `unittest/t500a_ref.txt`, used to test the C port |
 | `evaluate.py` | PESQ and ESTOI of Codec 2 modes on speech files, with and without channel errors |
+| `evaluate_hf.py` | The same for 700C and 500A over simulated HF channels, using `unittest/hf500a.c` |
+| `test_files.txt` | The 150 speech files used for the results in the main README |
+| `500a.pt` | The trained network, as a PyTorch file. `export.py` writes `src/codec500a_data.c` from it |
 
 ## Method
 
@@ -23,7 +26,7 @@ Training minimises the error in the features, with more weight on loud frames an
 1. No channel errors.
 2. Fine tuning of the decoder only, with a mix of no errors, hard decisions with bit errors, soft decisions, and lost blocks. Training the encoder with errors as well gave worse speech, with and without errors.
 
-Step 2 can be repeated without changing the meaning of the bits, as the encoder is fixed. So the decoder can be improved and remain compatible.
+Step 2 can be repeated without changing the meaning of the bits, as the encoder is fixed. So the decoder can be improved and remain compatible, by starting from `500a.pt`.
 
 ## Usage
 
@@ -33,10 +36,15 @@ Needs Python with `numpy scipy soundfile torch` (and `pesq pystoi` to evaluate).
 gcc -O2 -I../src -I../build_linux c2feat.c -o c2feat -L../build_linux/src -lcodec2 -lm -Wl,-rpath,$PWD/../build_linux/src
 python3 prepare.py ./c2feat train 2 7 1 /path/to/corpus1 /path/to/corpus2
 python3 train.py train step1.pt --batch 48 --T 20 --threads 2 --sec 1500 --p_clean 1 --p_loss 0
-python3 train.py train 500a.pt --batch 48 --T 20 --threads 2 --sec 420 --init step1.pt --freeze_enc --p_clean 0.8 --lr 1e-3
-python3 export.py 500a.pt ../src/codec500a_data.c
-python3 ref.py 500a.pt ./c2feat ../raw/ve9qrp_10s.raw ../unittest/t500a_ref.txt
+python3 train.py train new.pt --batch 48 --T 20 --threads 2 --sec 420 --init step1.pt --freeze_enc --p_clean 0.8 --lr 1e-3
+python3 export.py new.pt ../src/codec500a_data.c
+python3 ref.py new.pt ./c2feat ../raw/ve9qrp_10s.raw ../unittest/t500a_ref.txt
 python3 evaluate.py ../build_linux/src 700C,500A 100 test=/path/to/test_corpus
+```
+
+To repeat the results over HF channels, build with `-DUNITTEST=1 -DHF_DATA=ON`, then:
+```
+python3 evaluate_hf.py ../build_linux test_files.txt /path/to/LibriSpeech,/path/to/fleurs
 ```
 
 ## Training data

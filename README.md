@@ -114,19 +114,19 @@ These results are for the same 150 files sent through an OFDM modem, LDPC FEC, a
 | AWGN | -4 dB | 90% | 40% | 1.13 / 0.14 | 1.72 / 0.49 |
 | AWGN | -2 dB | 18% | 2% | 1.61 / 0.46 | 2.03 / 0.55 |
 | AWGN | 0 dB | 0% | 0% | 1.88 / 0.52 | 2.05 / 0.56 |
-| MPG (0.07 Hz, 0.5 ms) | 2 dB | 26% | 18% | 1.55 / 0.40 | 1.87 / 0.49 |
+| MPG (0.07 Hz, 0.5 ms) | 2 dB | 26% | 18% | 1.56 / 0.40 | 1.87 / 0.50 |
 | MPG (0.07 Hz, 0.5 ms) | 6 dB | 8% | 5% | 1.78 / 0.49 | 2.00 / 0.54 |
-| MPP (0.7 Hz, 2 ms) | 0 dB | 50% | 32% | 1.26 / 0.30 | 1.69 / 0.48 |
-| MPP (0.7 Hz, 2 ms) | 2 dB | 30% | 19% | 1.41 / 0.39 | 1.82 / 0.51 |
+| MPP (0.7 Hz, 2 ms) | 0 dB | 49% | 32% | 1.27 / 0.30 | 1.69 / 0.47 |
+| MPP (0.7 Hz, 2 ms) | 2 dB | 30% | 19% | 1.41 / 0.38 | 1.82 / 0.51 |
 | MPP (0.7 Hz, 2 ms) | 4 dB | 18% | 10% | 1.57 / 0.44 | 1.90 / 0.53 |
 | MPP (0.7 Hz, 2 ms) | 8 dB | 6% | 4% | 1.76 / 0.49 | 2.00 / 0.55 |
 | MPP (0.7 Hz, 2 ms) | 12 dB | 4% | 2% | 1.82 / 0.51 | 2.03 / 0.55 |
-| MPD (1.4 Hz, 4 ms) | 4 dB | 75% | 62% | 1.14 / 0.15 | 1.41 / 0.36 |
-| MPD (1.4 Hz, 4 ms) | 8 dB | 65% | 53% | 1.16 / 0.19 | 1.50 / 0.41 |
+| MPD (1.4 Hz, 4 ms) | 4 dB | 75% | 62% | 1.13 / 0.15 | 1.42 / 0.36 |
+| MPD (1.4 Hz, 4 ms) | 8 dB | 65% | 53% | 1.16 / 0.19 | 1.49 / 0.41 |
 
 On the MPP channel, 500A at 2 dB SNR scores the same as 700C at 12 dB.  Neither works well on the MPD channel, as the 700D waveform isn't designed for a 4 ms delay spread.  This is a simulation, it hasn't been tested over the air, and the way the bits are sent isn't a standard.
 
-The test program is [unittest/hf500a.c](unittest/hf500a.c), built with `-DUNITTEST=1 -DHF_DATA=ON`.  For example, from `build_linux`:
+The table is written by [evaluate_hf.py](train_500a/evaluate_hf.py). The test program is [unittest/hf500a.c](unittest/hf500a.c), built with `-DUNITTEST=1 -DHF_DATA=ON`.  For example, from `build_linux`:
 ```
 ./src/c2enc 500A ../raw/ve9qrp_10s.raw - --bitperchar | ./unittest/hf500a tx 500A | \
 ./src/ch - - --No -18 --mpp --fading_dir unittest | \
