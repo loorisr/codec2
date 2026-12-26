@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Write a trained 500A network as C.  usage: export.py model.pt codec500a_data.c
 
-Weights are quantised to 8 bits, with a scale for each output of each layer."""
+Weights are quantised to 8 bits (16 bits for the output layers), with a scale
+for each output of each layer."""
 import sys
 import numpy as np
 import torch
@@ -13,6 +14,8 @@ HEADER = """/* THIS IS A GENERATED FILE, written by train_500a/export.py.
 
    This file is under the LGPL. See the file COPYING. */
 
+#include <stddef.h>
+
 #include "codec2.h"
 #include "codec500a.h"
 
@@ -23,9 +26,10 @@ HEADER = """/* THIS IS A GENERATED FILE, written by train_500a/export.py.
 """
 
 
-def quantise(w):
-    scale = np.maximum(np.abs(w).max(1), 1e-9) / 127
-    return np.clip(np.round(w / scale[:, None]), -127, 127).astype(int), scale
+def quantise(w, bits=8):
+    peak = 2 ** (bits - 1) - 1
+    scale = np.maximum(np.abs(w).max(1), 1e-9) / peak
+    return np.clip(np.round(w / scale[:, None]), -peak, peak).astype(int), scale
 
 
 def wrap(vals, width=78):
@@ -52,10 +56,11 @@ if __name__ == '__main__':
     with open(sys.argv[2], 'w') as f:
         f.write(HEADER); init = []
         for name, w, b in layers(c['sd']):
-            q, s = quantise(w)
-            f.write(f'static const signed char {name}_w[] = {{\n' + wrap(str(v) for v in q.flat) + '\n};\n')
+            wide = name in ('enc_out', 'dec_out')
+            q, s = quantise(w, 16 if wide else 8)
+            f.write(f'static const {"short" if wide else "signed char"} {name}_w[] = {{\n' + wrap(str(v) for v in q.flat) + '\n};\n')
             f.write(f'static const float {name}_s[] = {{\n' + wrap('%.6g' % v if '.' in '%.6g' % v or 'e' in '%.6g' % v else '%.6g.0' % v for v in s) + '\n};\n')
             f.write(f'static const float {name}_b[] = {{\n' + wrap('%.6g' % v if '.' in '%.6g' % v or 'e' in '%.6g' % v else '%.6g.0' % v for v in b) + '\n};\n')
-            init.append(f'    {{{w.shape[1]}, {w.shape[0]}, {name}_w, {name}_s, {name}_b}}')
+            init.append(f'    {{{w.shape[1]}, {w.shape[0]}, {"NULL, " + name + "_w" if wide else name + "_w, NULL"}, {name}_s, {name}_b}}')
         f.write('static const int z_bits[] = {' + ', '.join(map(str, nb)) + '};\n\n')
         f.write(f'const C500A_NET c500a_net = {{\n    {c["H"]}, {len(nb)}, z_bits,\n' + ',\n'.join(init) + '};\n\n#else\n\nconst C500A_NET c500a_net = {0};\n\n#endif\n')

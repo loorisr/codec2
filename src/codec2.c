@@ -1715,17 +1715,16 @@ void codec2_decode_500a(struct CODEC2 *c2, short speech[],
   DATE CREATED: December 2026
 
   Decodes energy value from encoded bits, on the same scale as 700C.  The
-  energy isn't sent as a separate field, so we run the decoder on this frame
-  alone.  Doesn't affect the state of the speech decoder.
+  energy isn't sent as a separate field, so we run the decoder one frame ahead
+  on a copy of its state.  Call this before decoding the frame.
 
 \*---------------------------------------------------------------------------*/
 
 float codec2_energy_500a(struct CODEC2 *c2, const unsigned char *bits) {
-  C500A_STATE st;
+  C500A_STATE st = c2->c500a;
   C500A_FRAME frames[C500A_NF];
   float rx[C500A_BITS], energy = 0.0;
 
-  c500a_init(&st);
   unpack_500a(rx, bits, 0.0);
   c500a_decode(&c2->c2const, &st, frames, rx);
   for (int i = 0; i < C500A_BITS; i++) rx[i] = 0.0;

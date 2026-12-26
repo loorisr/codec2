@@ -89,9 +89,21 @@ The Codec 2 reference implementation in this repository is licensed under the LG
 + Frames are 640 samples (80ms) and 40 bits (5 bytes).  The decoder outputs the speech of the previous frame, so there is 80ms more delay on top of the longer frame.
 + Bit errors: all fields are Gray coded.  If the demodulator has soft decisions, pass them to the decoder with `codec2_set_softdec()`.
 + Lost frames: call `codec2_decode_ber()` with a `ber_est` of 0.5, and the decoder will interpolate from the frames either side.  Don't skip the call.
-+ It needs about 600 kbytes for the network weights, so is best suited to PCs and phones.  To leave it out, compile with `-DCODEC2_MODE_500A_EN=0`.
++ It needs about 500 kbytes for the network weights, so is best suited to PCs and phones.  To leave it out, compile with `-DCODEC2_MODE_500A_EN=0`.
 
-**Work in progress:** the network weights are provisional, from a short training run.  They will be replaced, which changes the meaning of the bits, so do not store or transmit 500A speech yet.
+Results for 150 files of speech that wasn't used in training (English, French and Japanese), using `c2enc` and `c2dec`.  PESQ and ESTOI are objective estimates of quality and intelligibility, higher is better.  They are not a substitute for listening tests.
+
+| Channel | 700C (700 bits/s) PESQ / ESTOI | 500A (500 bits/s) PESQ / ESTOI |
+| --- | --- | --- |
+| No errors | 1.90 / 0.52 | 2.07 / 0.56 |
+| 1% bit errors | 1.56 / 0.45 | 1.96 / 0.55 |
+| 2% bit errors | 1.38 / 0.39 | 1.79 / 0.52 |
+| 5% bit errors | 1.21 / 0.26 | 1.54 / 0.46 |
+| 10% bit errors | 1.13 / 0.13 | 1.37 / 0.38 |
+| 10% of frames lost | - | 1.90 / 0.53 |
+| 20% of frames lost | - | 1.75 / 0.49 |
+
+700C has no way to signal a lost frame.  Both were tested without Forward Error Correction (FEC).
 
 The network is trained with the scripts in [train_500a](train_500a/README.md).
 

@@ -72,9 +72,14 @@ void c500a_init(C500A_STATE *st) { memset(st, 0, sizeof(C500A_STATE)); }
 
 static void dense(const C500A_LAYER *l, float y[], const float x[]) {
   for (int i = 0; i < l->nout; i++) {
-    const signed char *w = &l->w[i * l->nin];
     float sum = 0.0;
-    for (int j = 0; j < l->nin; j++) sum += w[j] * x[j];
+    if (l->w16 != NULL) {
+      const short *w = &l->w16[i * l->nin];
+      for (int j = 0; j < l->nin; j++) sum += w[j] * x[j];
+    } else {
+      const signed char *w = &l->w8[i * l->nin];
+      for (int j = 0; j < l->nin; j++) sum += w[j] * x[j];
+    }
     y[i] = sum * l->scale[i] + l->bias[i];
   }
 }

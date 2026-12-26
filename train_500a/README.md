@@ -2,7 +2,7 @@
 
 These scripts wrote `src/codec500a_data.c`. They aren't needed to build or use Codec 2.
 
-**Retraining changes the meaning of the bits.** An encoder and decoder must use the same `codec500a_data.c`, so a retrained network is a new, incompatible mode.
+**Retraining the encoder changes the meaning of the bits**, so the result is a new, incompatible mode.
 
 | File | Description |
 | --- | --- |
@@ -10,7 +10,7 @@ These scripts wrote `src/codec500a_data.c`. They aren't needed to build or use C
 | `prepare.py` | Speech corpora to training features. Simulates microphones, band limits and noise |
 | `model.py` | The network, quantiser, simulated channels and loss function |
 | `train.py` | Training |
-| `export.py` | Writes a trained network as `codec500a_data.c`, with 8 bit weights |
+| `export.py` | Writes a trained network as `codec500a_data.c`, with 8 bit weights (16 bit for the output layers) |
 | `ref.py` | Writes `unittest/t500a_ref.txt`, used to test the C port |
 | `evaluate.py` | PESQ and ESTOI of Codec 2 modes on speech files, with and without channel errors |
 
@@ -21,7 +21,9 @@ The features are those of 700C: 20 amplitudes in dB on a mel scale, pitch and vo
 Training minimises the error in the features, with more weight on loud frames and spectral peaks. Gradients pass straight through the quantiser. It has two steps:
 
 1. No channel errors.
-2. Fine tuning, with a mix of no errors, hard decisions with bit errors, soft decisions, and lost blocks. Training with errors from the start gave a worse codec at every error rate.
+2. Fine tuning of the decoder only, with a mix of no errors, hard decisions with bit errors, soft decisions, and lost blocks. Training the encoder with errors as well gave worse speech, with and without errors.
+
+Step 2 can be repeated without changing the meaning of the bits, as the encoder is fixed. So the decoder can be improved and remain compatible.
 
 ## Usage
 
@@ -30,7 +32,8 @@ Needs Python with `numpy scipy soundfile torch` (and `pesq pystoi` to evaluate).
 ```
 gcc -O2 -I../src -I../build_linux c2feat.c -o c2feat -L../build_linux/src -lcodec2 -lm -Wl,-rpath,$PWD/../build_linux/src
 python3 prepare.py ./c2feat train 2 7 1 /path/to/corpus1 /path/to/corpus2
-python3 train.py train 500a.pt --p_clean 1 --p_loss 0 --sec 1500 --threads 4
+python3 train.py train step1.pt --batch 48 --T 20 --threads 2 --sec 1500 --p_clean 1 --p_loss 0
+python3 train.py train 500a.pt --batch 48 --T 20 --threads 2 --sec 420 --init step1.pt --freeze_enc --p_clean 0.8 --lr 1e-3
 python3 export.py 500a.pt ../src/codec500a_data.c
 python3 ref.py 500a.pt ./c2feat ../raw/ve9qrp_10s.raw ../unittest/t500a_ref.txt
 python3 evaluate.py ../build_linux/src 700C,500A 100 test=/path/to/test_corpus

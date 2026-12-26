@@ -33,13 +33,16 @@
 #define C500A_PITCH_BITS 7 /* pitch, in the first bits of a block */
 #define C500A_BITS 40      /* bits in each block                  */
 
-/* A dense layer.  Weights are 8 bit integers with a scale for each output */
+/* A dense layer.  Weights are integers with a scale for each output: 8 bits,
+   or 16 bits for the output layers, where rounding errors matter more.  One of
+   w8 and w16 is NULL. */
 
 typedef struct {
   int nin, nout;
-  const signed char *w; /* [nout][nin] */
-  const float *scale;   /* [nout]      */
-  const float *bias;    /* [nout]      */
+  const signed char *w8; /* [nout][nin] */
+  const short *w16;      /* [nout][nin] */
+  const float *scale;    /* [nout]      */
+  const float *bias;     /* [nout]      */
 } C500A_LAYER;
 
 /* Network, in codec500a_data.c which is written by train_500a/export.py */

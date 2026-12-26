@@ -16,6 +16,7 @@ NFEAT = K + 2
 WO_MIN = 2 * np.pi / 160  # 50 Hz
 AMP_MEAN, AMP_STD = 30.0, 15.0
 PITCH_BITS = 7
+# bits for each learned scalar.  l2 was the best of these
 LAYOUTS = {'mix': [4, 4, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1], 'l2': [2] * 16 + [1], 'l3': [3] * 11, 'l4': [4] * 8 + [1]}
 
 
